@@ -1,0 +1,9 @@
+numpy==1.26.4
+scipy==1.13.1
+scikit-learn==1.6.1
+torch==2.5.1
+xgboost==3.0.2
+numba==0.61.2
+llvmlite==0.44.0
+joblib==1.2.0
+threadpoolctl==3.6.0
