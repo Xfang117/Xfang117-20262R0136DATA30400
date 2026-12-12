@@ -1,0 +1,80 @@
+{
+  "TR11908": {
+    "gold": "I37580",
+    "first": "I37580",
+    "second": "I30226",
+    "final_rank": 1,
+    "candidate_count": 190,
+    "review_count": 5,
+    "clues": {
+      "mitt": {
+        "titles": 99,
+        "reviews": 3
+      },
+      "oven mitt": {
+        "titles": 89,
+        "reviews": 1
+      },
+      "thumb mitt": {
+        "titles": 1,
+        "reviews": 1
+      }
+    }
+  },
+  "TR05534": {
+    "gold": "I24833",
+    "first": "I24833",
+    "second": "I45954",
+    "final_rank": 1,
+    "candidate_count": 190,
+    "review_count": 5,
+    "clues": {
+      "lunch": {
+        "titles": 187,
+        "reviews": 3
+      },
+      "lunch box": {
+        "titles": 134,
+        "reviews": 2
+      },
+      "elephant": {
+        "titles": 2,
+        "reviews": 2
+      }
+    }
+  },
+  "TR09847": {
+    "gold": "I23396",
+    "first": "I35197",
+    "second": "I28799",
+    "final_rank": 29,
+    "candidate_count": 190,
+    "review_count": 5,
+    "clues": {
+      "sheet": {
+        "titles": 175,
+        "reviews": 4
+      },
+      "pinzon": {
+        "titles": 84,
+        "reviews": 0
+      },
+      "california king": {
+        "titles": 17,
+        "reviews": 0
+      },
+      "full": {
+        "titles": 52,
+        "reviews": 0
+      },
+      "400": {
+        "titles": 51,
+        "reviews": 0
+      },
+      "500": {
+        "titles": 0,
+        "reviews": 1
+      }
+    }
+  }
+}

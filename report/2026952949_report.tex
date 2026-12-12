@@ -1,0 +1,260 @@
+
+\PassOptionsToClass{nonacm}{acmart}
+\documentclass[acmsmall,screen,review]{acmart}
+\AtBeginDocument{%
+  \providecommand\BibTeX{{%
+    Bib\TeX}}}
+
+\setcopyright{none}
+\acmYear{2026}
+\acmDOI{}
+\authorsaddresses{}
+
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta}
+\definecolor{inkblue}{HTML}{29485D}
+\definecolor{inkteal}{HTML}{22665D}
+\definecolor{palegray}{HTML}{F3F5F6}
+\definecolor{paleteal}{HTML}{EAF4F0}
+\newcommand{\qid}[1]{\texttt{#1}}
+\DeclareRobustCommand{\CourseAuthorName}{2026952949\_FangXi}
+\pdfstringdefDisableCommands{\def\CourseAuthorName{2026952949\string_FangXi}}
+
+\begin{document}
+\settopmatter{printacmref=true}
+\title{Final Project:
+Which Product Are These Reviews About?}
+\author{\CourseAuthorName}
+\renewcommand{\shortauthors}{2026952949\_FangXi}
+
+\begin{abstract}
+
+\end{abstract}
+
+\maketitle
+\ifdefined\XeTeXversion\special{pdf:docinfo << /Author (2026952949_FangXi) >>}\fi
+
+\section{Model and Prediction Method}
+\subsection{Matching reviews to a single product}
+Each of the 19,858 test queries contains five reviews of one product. The system returns ten distinct catalog IDs in descending score order. For query $q$, let $y_q$ be the correct product and $T_q$ the returned set. The evaluation metric is
+\begin{displaymath}
+  \mathrm{Recall}@10=\frac{1}{N}\sum_{q=1}^{N}\mathrm{I}[y_q\in T_q].
+\end{displaymath}
+A move from rank eleven to ten changes the score. A move from ten to one does not. I therefore retrieve a broad candidate set before making fine distinctions among similar products. Figure~\ref{fig:system} shows where evidence from individual reviews, product fields and linked training examples enters the decision.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+box/.style={draw=inkblue,fill=palegray,rounded corners=2pt,align=center,inner sep=3pt,
+minimum height=0.88cm,font=\sffamily\footnotesize},
+result/.style={box,draw=inkteal,fill=paleteal},
+edge/.style={-{Stealth[length=4pt]},draw=inkblue,semithick}]
+\node[box,minimum width=3.40cm] (query) at (-3.75,0) {\textbf{Five reviews}\\Pooled and individual};
+\node[box,minimum width=3.40cm] (docs) at (0,0) {\textbf{50,000 listings}\\Title, store and details};
+\node[box,minimum width=3.40cm] (links) at (3.75,0) {\textbf{Training links}\\Reviews and categories};
+\node[result,minimum width=9.30cm] (pool) at (0,-1.36) {\textbf{Retrieve 190 distinct candidates}\\Lexical matches, dense similarity and linked reviews};
+\node[box,minimum width=5.18cm] (meta) at (-2.80,-2.73) {\textbf{Product score $M$}\\Pointwise and listwise trees};
+\node[box,minimum width=5.18cm] (history) at (2.80,-2.73) {\textbf{History adjustment $H$}\\Evidence from linked reviews};
+\node[result,minimum width=8.90cm] (adjust) at (0,-4.10) {\textbf{Combine $M+0.75H$ and adjust for competing queries}\\Downweight a candidate when another query has a stronger claim};
+\node[box,minimum width=6.50cm,minimum height=0.58cm] (top) at (0,-5.32) {\textbf{Return ten ranked product IDs per query}};
+\foreach \source in {query,docs,links}{\draw[edge] (\source.south) -- (\source.south |- pool.north);}
+\foreach \side in {meta,history}{
+  \draw[edge] (\side.north |- pool.south) -- (\side.north);
+  \draw[edge] (\side.south) -- (\side.south |- adjust.north);}
+\draw[edge] (adjust.south) -- (top.north);
+\end{tikzpicture}
+\caption{The final prediction pipeline. Both scoring models use the same 190 candidates. A product without linked reviews receives a history adjustment of zero and remains eligible at every stage.}
+\Description{Five reviews, product fields and training links feed retrieval. Two scoring branches combine product relevance and history evidence. A cross-query adjustment precedes the top ten.}
+\label{fig:system}
+\end{figure}
+
+\subsection{Retrieving a diverse shortlist}
+\paragraph{Lexical evidence.}
+Unigram BM25~\cite{robertson2009bm25} provides a baseline with $k_1=1.2$, $b=0.75$ and logarithmic query term frequency. The main lexical retriever also uses bigrams and keeps title, store and descriptive text separate. A phrase such as \emph{highly recommend} may be rare in listings yet common in reviews. To avoid rewarding this mismatch, I compute inverse document frequency in both collections. For term $t$, let $d_t$ and $r_t$ be $\log((N+1)/(\mathrm{df}_t+1))$ in the catalog and in all review groups, respectively. The shared weight is
+\begin{displaymath}
+ w_t=\min\{r_t,(d_t+r_t)/2\}^{1.65}
+     \,0.26^{\mathrm{I}[\mathrm{bigram}]}\,0.85^{\mathrm{I}[\mathrm{digit}]} .
+\end{displaymath}
+For a term occurring $f_t>0$ times in $v_t$ different reviews, the query coefficient is $(1+\log f_t)(1+0.28(v_t-1))$. Independent mentions thus count more than repetition by one reviewer. The listing coefficient adds log-frequency title and body terms with weights 2.75 and 1, plus a binary store match weighted by 1.7. Multiplying both vectors by $\sqrt{w_t}$ term by term and normalizing gives cosine similarity $C$. A second score $D$ uses a dot product with binary title and store indicators and a mild document-length penalty. It gives longer listings a second chance when cosine favors a short title.
+
+\paragraph{Dense evidence and fusion.}
+I compare the review group with each product in two spaces. Joint singular value decomposition (SVD) supplies cosine $J$ from unlabeled text. A supervised encoder supplies cosine $S$ from review--product pairs. The two lexical scores have query-dependent scales, so I divide each by its own maximum over the catalog, denoted by a hat. Fixed fusion uses
+\begin{displaymath}
+ F=0.31\widehat C+0.28\widehat D+0.22J+0.42S.
+\end{displaymath}
+A second search scores products with linked reviews by $0.48\widehat R+0.23J_R+0.52F$, where $R$ is review-to-review TF--IDF cosine and $J_R$ is cosine between review groups in the joint SVD space. This route can find a product through a use that its seller never names. I start with the top 80 by $F$, 32 from the linked search and 22 by $R$. I then add leading results from the component searches and deeper linked and fusion results. I remove duplicates, stop at 190 and fill any remaining slots by $F$. No gold item is inserted.
+
+\subsection{Reranking and returning ten IDs}
+\paragraph{Product relevance.}
+The product model compares each candidate with the pooled query and the five individual reviews. A distinctive word in the title of one candidate can carry more information than a category name shared by nearly all of them. For example, if $n_t$ of the 190 titles contain $t$, its local weight is $\log(191/(0.5+n_t))$. Three pairs of boosted tree models combine these local matches with broader lexical, dense, category and date evidence to produce a score $M$.
+
+\paragraph{Evidence from linked reviews.}
+A product name shared by a listing and its reviews can be counted twice. I estimate what the linked reviews add by subtracting the raw margin of a query--listing classifier from that of a classifier that also sees the linked reviews. At inference I average this difference across five rotating subsets, each with three query reviews and two linked reviews. The adjustment $H$ is zero if the product has no linked reviews. I combine the two scores as $z_{qi}=M_{qi}+0.75H_{qi}$.
+
+\paragraph{Competition across queries.}
+Every training group has a distinct product ID. This pattern suggests that a product strongly supported by one query may be less useful to another. The test data do not guarantee uniqueness. I therefore adjust scores softly and allow the same ID to appear in multiple lists. I group products into unlinked items and three linked groups by the number of references in their leaf category (up to 25, 26--60, or above 60). Within each group I sum the initial query softmax probabilities per product and compute the mean demand. The unused weight $u_i$ is one minus this group mean, clipped to $[0.2,1]$.
+
+Let $a_{qi}$ be the exponential of the score relative to the best candidate for $q$, with the exponent bounded below by $-40$. Starting from $v_{qi}=1$, I repeat the following update ten times over the retrieved pairs.
+\begin{displaymath}
+ d_{qi}=\frac{a_{qi}}{\sum_{j\ne i}a_{qj}v_{qj}},\qquad
+ v_{qi}\leftarrow 0.3v_{qi}+0.7\left(u_i+\sum_{r\ne q}d_{ri}\right)^{-1}.
+\end{displaymath}
+A query with few good alternatives exerts more pressure on its preferred item. I rank candidates by $z_{qi}+\log v_{qi}$ and return the first ten, resolving ties by catalog order.
+
+\section{Training Process}
+\subsection{Data preparation and splits}
+All 50,000 products have titles. The description is empty for 19,837 products, the features field for 1,229 and the store for 28. I keep these fields empty so an imputed value cannot create a spurious match. I strip HTML and video markers, normalize case, accents and regular plurals, and retain decimals and alphanumeric model codes. Bigrams stay within their original field or review. A review term enters the shared index if it occurs in the catalog or in at least two review groups. The result contains 833,768 words and phrases.
+
+I stratify the 20,000 labeled groups by the 500 leaf categories. The supervised encoder uses 12,000 reference groups. Another 6,000 groups provide calibration lists for the product rankers. The last 2,000 form the development set. Each product appears in only one of the three splits. The encoder produces calibration lists without seeing their labels, so the trees learn from realistic retrieval errors. All 50,000 products remain searchable. The permitted unlabeled text from all groups contributes to term statistics, joint SVD and self-supervised learning. The test file supplies neither product IDs nor category labels.
+
+\subsection{Training the representations}
+\paragraph{Dense retrieval and listwise fine-tuning.}
+The dense baseline projects field-weighted TF--IDF vectors into 144 dimensions with truncated SVD on the catalog. Its scaled term vectors initialize a shared trainable embedding table. A linear projection on the query side lets the model align customer vocabulary with seller descriptions. Both sides produce unit-length vectors.
+
+Following the in-batch negative strategy of dense passage retrieval~\cite{karpukhin2020dpr}, I train on batches of 128 linked pairs. Each query competes against the other products in its batch. Starting in epoch three, I add two hard negatives from ranks 1--8 and 9--32 of fielded BM25 after removing the gold product. These negatives often match the broad product type. For candidate set $B_q$ containing the positive and the negatives, I minimize
+\begin{displaymath}
+ \mathcal L_q=-\log\frac{\exp(S(q,y_q)/0.055)}
+ {\sum_{i\in B_q}\exp(S(q,i)/0.055)}+0.15\,\mathcal L_{\mathrm{cat}} .
+\end{displaymath}
+The auxiliary loss averages query and product cross-entropies against 500 normalized category prototypes at temperature 0.10. Every third batch uses two randomly chosen reviews to expose the encoder to incomplete evidence. Training lasts ten epochs. SparseAdam updates the embeddings at 0.005 and Adam updates the projection and prototypes at 0.002. Both rates halve after epoch six. At inference I normalize a mixture of the pooled five-review vector (70\%) and the mean of five separately encoded vectors (30\%).
+
+\paragraph{Learning without product labels.}
+The joint SVD uses 89,858 rows, one for each listing or review group. I keep 288 dimensions, divide each by its singular value raised to 0.55 and normalize the result. The first 160 dimensions initialize another embedding table. I train it to match two randomly chosen reviews to the other three in their group and to match each eligible listing's title and store to its body. Symmetric in-batch cross-entropy at temperature 0.06 rewards the correct pairing in both directions. I train for five epochs with SparseAdam, reducing the learning rate from 0.004 to 0.002 after epoch three. I then compare each review with the title, body and full listing separately. A strong match in one field can survive even if the rest of the listing is sparse.
+
+\subsection{Fitting the product and history models}
+I use XGBoost~\cite{chen2016xgboost} on three nested feature sets. The first has 138 features covering retrieval scores, matches in each field, agreement across reviews, product codes, listing style and timing. Models trained on listing style, store and the 25 closest reference products estimate the first, median and last review dates, log time span and probabilities for ten date intervals. The predicted median date has a mean absolute error of 1.62 years on development products. I keep date discrepancies as soft evidence because a hard cutoff could exclude a valid item.
+
+The second set adds 39 features, including self-supervised similarities and the frequency with which reviewers mention a word when it appears in a title. The third adds 29 features. Category profiles mix votes from the 36 nearest reference products (55\%) with similarities to 500 category centroids (45\%). A ridge regression on listing text estimates eight review statistics, including dates, rating and verification rate. The trees compare these estimates with the observed group.
+
+Each feature set trains one binary logistic model and one listwise model. Following the listwise formulation~\cite{cao2007listwise}, the latter treats a candidate list as a single training instance and minimizes $-\log p_{y_q}$ with $p_i=\exp(z_i)/\sum_j\exp(z_j)$ within each query. The implementation uses gradient $p_i-\mathrm{I}[i=y_q]$ and diagonal curvature $2p_i(1-p_i)$. A list without a positive contributes only to binary training. I prioritize the highest-scoring candidates under $F$ outside the reference bank, since every calibration target is outside that bank. The three pairs use 90, 85 and 80 training candidates and 205, 210 and 215 rounds, respectively. All 190 candidates are scored at inference.
+
+The logistic and listwise models use depths 6 and 5 and learning rates 0.085 and 0.105. Row and column subsampling rates of 0.85 and 0.73 regularize both. I weight the two margins by 0.40 and 0.60, then combine the three pairs with weights 0.10, 0.20 and 0.70 to obtain $M$.
+
+To train $H$, I split each of the 18,000 non-development groups into the first three reviews as a query and the last two as a disjoint history. I retrieve 55 candidate products from these groups for each query. Of the resulting lists, 14,608 include the true product. Two logistic models train for 142 rounds on identical pairs. The first uses 15 features from the query and listing. The second uses 62, adding shared phrases, timing, ratings, verification and overlap among the query, listing and history. The difference between their margins estimates how much the linked reviews change the log odds of a match. Rotating the subsets at prediction time includes each query review three times and each linked review twice, so the result depends less on a single split.
+
+\subsection{Final fit and reproducibility}
+For the test run I refit the supervised encoder, calendar models and reference statistics on all 20,000 training links. I keep the product trees trained on the 6,000 calibration lists and the history models trained on the 18,000 split groups. Python, NumPy, PyTorch and CUDA seeds are 42. The second pair of tree models uses fixed derived seeds 43 and 44. The CPU pipeline runs with \texttt{python run.py} and checks all query IDs, list lengths and catalog IDs before accepting the output.
+
+\clearpage
+\section{Experimental Results}
+\subsection{Kaggle leaderboard comparison}
+Table~\ref{tab:methods} compares all eight submissions by Recall@10. The final method achieved \textbf{0.86574}, the highest of the eight Kaggle scores. For comparison, the development column uses the same 2,000 labeled products throughout. Their correct items have no linked reviews in the reference bank. This makes the split useful for measuring generalization to products without history. The proportion of test products with history is unknown.
+
+\begin{table}[htbp]
+\caption{Recall@10 for the eight methods. The Kaggle column reports the public leaderboard score for each submission. The development column uses five reviews per query. The last three rows use identical candidate lists.}
+\label{tab:methods}
+\centering
+\begin{tabular}{llrr}
+\toprule
+Run ID & Ranking method & Development & Kaggle\\
+\midrule
+\texttt{bm25} & Unigram BM25 & 0.2520 & 0.25551\\
+\texttt{lsa} & Dense retrieval by catalog SVD & 0.1325 & 0.15429\\
+\texttt{dense\_ltr} & Dense encoder with listwise fine-tuning & 0.3475 & 0.51203\\
+\texttt{joint\_lexical} & Field-weighted lexical cosine & 0.5095 & 0.53409\\
+\texttt{fusion} & Fixed lexical and dense fusion & 0.5760 & 0.61657\\
+\texttt{metadata} & Product reranking with $M$ & 0.7185 & 0.76936\\
+\texttt{history} & Product score plus $0.75H$ & 0.7320 & 0.84328\\
+\texttt{final} & \textbf{Add competition across queries} & \textbf{0.7345} & \textbf{0.86574}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+
+Unsupervised catalog SVD trails BM25 by 10.122 percentage points on Kaggle. Fine-tuning the dense encoder on linked groups adds 35.774 points over SVD. The resulting model still trails field-weighted lexical cosine by 2.206 points. Product names and exact specifications can survive in a review even when most of its words describe personal experiences. Fusion improves on the strongest individual retriever by 8.248 points, consistent with lexical and dense methods recovering different products.
+
+
+Product reranking raises the score by 15.279 percentage points over fixed fusion. This comparison includes the broader candidate union as well as the learned scoring rule. The next two comparisons hold the shortlist fixed. Adding linked reviews gains 7.392 points and the competition adjustment adds 2.246 more. Together these stages improve on fixed fusion by 24.917 points.
+
+I also compared the submitted lists directly. From \texttt{history} to \texttt{final}, the number of distinct first-ranked products rises from 16,067 to 18,227. First place changes on 3,803 queries, while the set of ten products changes on 17,994. The distinction matters because changing the order within an unchanged set cannot affect Recall@10. These counts describe the predictions. 
+
+\subsection{Where does review history help?}
+The five-review split can test whether linked reviews rule out distractors, but the correct product never has a history. I therefore repeat retrieval with the first three reviews of each development group. For a category-stratified half, I supply the other two reviews as linked history at inference. I withhold that link for the other half. Each original reference product also supplies two reviews. The fitted models stay fixed, and text-only pretraining has seen the original groups. This is a controlled diagnostic on the same products. The 50\% history rate is an experimental choice.
+
+\begin{table}[htbp]
+\caption{Three-review diagnostic. Columns indicate whether the true product has a linked two-review history. Each half contains 1,000 queries. All scores are local Recall@10.}
+\label{tab:history}
+\centering
+\begin{tabular}{lrrr}
+\toprule
+Run ID & With history & Without history & Overall\\
+\midrule
+\texttt{metadata} & 0.620 & 0.598 & 0.6090\\
+\texttt{history}  & 0.804 & \textbf{0.608} & 0.7060\\
+\texttt{final}    & \textbf{0.812} & 0.607 & \textbf{0.7095}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:history} shows that 192 of the 201 net gains over product reranking occur in the linked half. Competition recovers eight more linked products and loses one net hit in the unlinked half. This uneven effect helps explain why the main development split can understate the value of history. It does not establish how many test products were present in training.
+
+\subsection{Choosing the weights and estimating uncertainty}
+I select weights by mean Recall@10 across both protocols. With the history coefficient at 0.75, product weights of 20/40/40, 10/20/70 and 0/0/100 yield means of 0.71925, 0.72200 and 0.72100. I choose 10/20/70. Table~\ref{tab:tuning} shows that increasing the history coefficient from 0.75 to 1.00 costs twelve five-review hits with no gain on three-review queries.
+
+\begin{table}[htbp]
+\caption{Local Recall@10 as the history coefficient changes, with candidate lists held fixed.}
+\label{tab:tuning}
+\centering
+\begin{tabular}{lrrrrr}
+\toprule
+Protocol & 0.50 & 0.75 & 1.00 & 1.25 & 1.50\\
+\midrule
+Five reviews & 0.7330 & \textbf{0.7345} & 0.7285 & 0.7215 & 0.7135\\
+Three reviews & 0.6930 & \textbf{0.7095} & \textbf{0.7095} & 0.7035 & 0.6970\\
+Mean & 0.71300 & \textbf{0.72200} & 0.71900 & 0.71250 & 0.70525\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+On five-review queries, the final method recovers 353 fusion misses and loses 36 hits, a net gain of 317/2,000 or 15.85 percentage points. A paired bootstrap of 10,000 query resamples gives a 95\% percentile interval of 14.05 to 17.70 points for this development gain. 
+
+The last adjustment illustrates how a few positions can change the evaluation. On the five-review split, competition brings ten missed products into the top ten and pushes five correct products out. Nine of the ten newly recovered items finish at exactly rank ten. A top-one metric would overlook all nine recoveries.
+
+\section{Case Study and Discussion}
+\subsection{Success Case Study}
+I checked the five-review development rankings against the labeled products. Counts below refer to the 190 normalized candidate titles for each query. They indicate which clues could separate the listings.
+
+\paragraph{A product recovered at rank one.}
+In \qid{TR11908}, heat protection and build quality fit many products. One reviewer calls the item a \emph{thumb mitt}. Among the 190 titles, 99 contain \emph{mitt}, 89 contain \emph{oven mitt} and only one contains \emph{thumb mitt}. It belongs to the correct Ritz mitt (\qid{I37580}). All five retrieval methods miss this product at ten. Product reranking places it first, ahead of a Kay Dee sea turtle oven mitt (\qid{I30226}) that matches the function but lacks the distinctive phrase.
+
+\paragraph{Two reviewers identify the design.}
+For \qid{TR05534}, daycare use and a mesh pocket point to a child's lunch bag. The word \emph{lunch} occurs in 187 candidate titles. Only two titles mention an elephant. One reviewer describes a matching elephant backpack and another recounts a child making an elephant sound. The correct Skip Hop elephant bag (\qid{I24833}) ranks ninth by lexical cosine, second by fusion and first after product reranking. The fox version (\qid{I45954}) finishes second. This case shows why the model keeps track of how many reviewers supply a clue. 
+
+\subsection{Failure Case Study}
+For \qid{TR09847}, the final model ranks a Full-size Pinzon 400-thread-count eggshell sheet set (\qid{I35197}) first. The correct California King set (\qid{I23396}) is rank 29. The listings share the brand, fabric, color and thread count. Reviewers discuss pilling, softness and an extra-thick mattress. Thickness says little about bed width, and none of the five reviews names either size. One customer recommends a different 500-thread-count set. Treating that number as a purchase specification would introduce another error. The correct product is already in the pool, so wider retrieval alone would leave this ambiguity unresolved.
+
+
+\bibliographystyle{ACM-Reference-Format}
+\begin{thebibliography}{4}
+\bibitem{cao2007listwise}
+Zhe Cao, Tao Qin, Tie-Yan Liu, Ming-Feng Tsai, and Hang Li. 2007.
+Learning to Rank: From Pairwise Approach to Listwise Approach.
+In \emph{Proceedings of the 24th International Conference on Machine Learning}
+(ICML '07). Association for Computing Machinery, New York, NY, USA, 129--136.
+\url{https://doi.org/10.1145/1273496.1273513}
+
+\bibitem{chen2016xgboost}
+Tianqi Chen and Carlos Guestrin. 2016.
+XGBoost: A Scalable Tree Boosting System.
+In \emph{Proceedings of the 22nd ACM SIGKDD International Conference on
+Knowledge Discovery and Data Mining} (KDD '16).
+Association for Computing Machinery, New York, NY, USA, 785--794.
+\url{https://doi.org/10.1145/2939672.2939785}
+
+\bibitem{karpukhin2020dpr}
+Vladimir Karpukhin, Barlas O\u{g}uz, Sewon Min, Patrick Lewis, Ledell Wu,
+Sergey Edunov, Danqi Chen, and Wen-tau Yih. 2020.
+Dense Passage Retrieval for Open-Domain Question Answering.
+In \emph{Proceedings of the 2020 Conference on Empirical Methods in Natural
+Language Processing} (EMNLP 2020).
+Association for Computational Linguistics, Online, 6769--6781.
+\url{https://doi.org/10.18653/v1/2020.emnlp-main.550}
+
+\bibitem{robertson2009bm25}
+Stephen Robertson and Hugo Zaragoza. 2009.
+The Probabilistic Relevance Framework: BM25 and Beyond.
+\emph{Foundations and Trends in Information Retrieval} 3, 4 (2009), 333--389.
+\url{https://doi.org/10.1561/1500000019}
+\end{thebibliography}
+\end{document}
+
