@@ -6,7 +6,7 @@ This project returns ten distinct product IDs for each of 19,858 review groups. 
 
 - [Final Kaggle prediction](reference/2026952949_final.csv)
 - [PDF report](report/2026952949_report.pdf) and [LaTeX source](report/2026952949_report.tex)
-- [All eight submitted rankings](reference/comparisons/)
+- [All eight submitted rankings](reference/comparisons/) and [recorded Kaggle scores with SHA-256 fingerprints](reference/kaggle_scores.csv)
 
 ## Results
 
