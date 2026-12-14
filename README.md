@@ -78,7 +78,6 @@ The four XZ files in `data/` contain the unmodified course release. The loader r
 | `test_queries.json` | 19,858 unlabeled five-review groups |
 | `category_taxonomy.txt` | The 500 category paths used to index category labels |
 
-Only course data enter the models. Unlabeled review text contributes to term frequencies, joint SVD and contrastive training. Supervised product and category targets come from the training groups. The archive includes course data, so share the repository only with authorized recipients.
 
 The development encoder uses 12,000 reference groups. Another 6,000 provide calibration lists for the trees. The development split contains 2,000 disjoint products, and no correct product in this split has a linked history in the reference bank. The three-review diagnostic reuses these products with two disjoint history reviews available for a stratified half. The 50% rate is a controlled test setting. Test overlap is unknown.
 
